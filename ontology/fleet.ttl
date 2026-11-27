@@ -1,0 +1,120 @@
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix stratum: <https://ingmmo.com/stratum/ns#> .
+@prefix fleet:   <https://ingmmo.com/stratum/examples/fleet#> .
+
+# ---------------------------------------------------------------------------
+# Stratum core: the three questions.
+#   ontology    -> "who are you?"   (what things exist and how they relate)
+#   affordances -> "what can you do?" (actions, with the state that allows them)
+#   MCP         -> connects both to the outside world (resources, prompts, tools)
+# ---------------------------------------------------------------------------
+
+stratum:Affordance a owl:Class ;
+    rdfs:label "Affordance" ;
+    rdfs:comment "Something an entity can do or have done to it, in a given state." .
+
+stratum:affords a owl:ObjectProperty ;
+    rdfs:label "affords" ;
+    rdfs:comment "Links an entity class to the affordances it may offer." ;
+    rdfs:range stratum:Affordance .
+
+stratum:requires a owl:DatatypeProperty ;
+    rdfs:label "requires" ;
+    rdfs:comment "Human-readable precondition for an affordance." ;
+    rdfs:domain stratum:Affordance ;
+    rdfs:range xsd:string .
+
+stratum:exposedBy a owl:DatatypeProperty ;
+    rdfs:label "exposed by" ;
+    rdfs:comment "The API operation (operationId) that reads or acts on this concept." ;
+    rdfs:range xsd:string .
+
+# ---------------------------------------------------------------------------
+# Example domain: a shared-mobility fleet (fictional, Hop On style)
+# ---------------------------------------------------------------------------
+
+fleet:Fleet a owl:Class ;
+    rdfs:label "Fleet" ;
+    rdfs:comment "A shared-mobility service: vehicles from several hardware vendors, rented by users in one city." ;
+    stratum:exposedBy "get_fleet_stats" .
+
+fleet:Vehicle a owl:Class ;
+    rdfs:label "Vehicle" ;
+    rdfs:comment "A rentable vehicle (e-scooter, e-bike or e-moped). Identified by an id like VOL-00012." ;
+    stratum:affords fleet:Unlock, fleet:Lock, fleet:Ring, fleet:OpenTrunk ;
+    stratum:exposedBy "list_vehicles", "get_vehicle" .
+
+fleet:Vendor a owl:Class ;
+    rdfs:label "Vendor" ;
+    rdfs:comment "A hardware maker. Each vendor speaks its own legacy telemetry format; Stratum normalizes them." ;
+    stratum:exposedBy "list_vendors" .
+
+fleet:Zone a owl:Class ;
+    rdfs:label "Zone" ;
+    rdfs:comment "A named operating area of the city (circle with a radius)." ;
+    stratum:exposedBy "list_zones" .
+
+fleet:TelemetryPoint a owl:Class ;
+    rdfs:label "Telemetry point" ;
+    rdfs:comment "Position, battery and status sent by a vehicle. Each vehicle sends 2 to 100 points per minute." ;
+    stratum:exposedBy "get_vehicle_telemetry" .
+
+fleet:providedBy a owl:ObjectProperty ;
+    rdfs:label "provided by" ; rdfs:domain fleet:Vehicle ; rdfs:range fleet:Vendor .
+
+fleet:locatedIn a owl:ObjectProperty ;
+    rdfs:label "located in" ; rdfs:domain fleet:Vehicle ; rdfs:range fleet:Zone .
+
+fleet:batteryPct a owl:DatatypeProperty ;
+    rdfs:label "battery percentage" ; rdfs:domain fleet:Vehicle ; rdfs:range xsd:decimal .
+
+fleet:status a owl:DatatypeProperty ;
+    rdfs:label "status" ; rdfs:domain fleet:Vehicle ;
+    rdfs:comment "available, in_ride, low_battery (under 15%) or maintenance." .
+
+fleet:supports a owl:ObjectProperty ;
+    rdfs:label "supports" ; rdfs:domain fleet:Vendor ; rdfs:range stratum:Affordance ;
+    rdfs:comment "What the vendor's hardware is physically able to do." .
+
+# Affordances: what a vehicle can do, and when ------------------------------
+
+fleet:Unlock a stratum:Affordance ;
+    rdfs:label "unlock" ;
+    rdfs:comment "Start a ride." ;
+    stratum:requires "status is available and battery is at least 15%" ;
+    stratum:exposedBy "perform_vehicle_action" .
+
+fleet:Lock a stratum:Affordance ;
+    rdfs:label "lock" ;
+    rdfs:comment "End a ride." ;
+    stratum:requires "status is in_ride" ;
+    stratum:exposedBy "perform_vehicle_action" .
+
+fleet:Ring a stratum:Affordance ;
+    rdfs:label "ring" ;
+    rdfs:comment "Make the vehicle beep so a user or technician can find it." ;
+    stratum:requires "vehicle is not in a ride" ;
+    stratum:exposedBy "perform_vehicle_action" .
+
+fleet:OpenTrunk a stratum:Affordance ;
+    rdfs:label "open_trunk" ;
+    rdfs:comment "Open the helmet box." ;
+    stratum:requires "status is available" ;
+    stratum:exposedBy "perform_vehicle_action" .
+
+# Vendors (fictional) ----------------------------------------------------------
+
+fleet:voltaride a fleet:Vendor ;
+    rdfs:label "voltaride" ; rdfs:comment "E-scooters. Flat JSON feed." ;
+    fleet:supports fleet:Unlock, fleet:Lock, fleet:Ring .
+
+fleet:kinetik a fleet:Vendor ;
+    rdfs:label "kinetik" ; rdfs:comment "E-bikes. Semicolon-separated text feed, battery in millivolts." ;
+    fleet:supports fleet:Unlock, fleet:Lock .
+
+fleet:ruota a fleet:Vendor ;
+    rdfs:label "ruota" ; rdfs:comment "E-mopeds with helmet box. Nested JSON feed." ;
+    fleet:supports fleet:Unlock, fleet:Lock, fleet:Ring, fleet:OpenTrunk .

@@ -1,0 +1,48 @@
+# aiproxy configuration for the Stratum fleet demo.
+# Any OpenAI client can now pick one of the assistants below as its `model`.
+
+mcp_servers:
+  stratum:
+    transport: streamable-http
+    url: ${STRATUM_MCP_URL:-http://stratum-mcp:8765/mcp}
+    description: The fleet, described by its ontology and operated through its affordances.
+
+backends:
+  anthropic:
+    kind: anthropic
+    base_url: https://api.anthropic.com/v1
+    api_key: ${ANTHROPIC_API_KEY:-}
+  openai:
+    kind: openai
+    base_url: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+    api_key: ${OPENAI_API_KEY:-}
+  # No model, no key: calls the first tool it is offered, then answers "Yes."
+  yaas:
+    kind: "yes"
+    tool_calls: first
+
+assistants:
+  - name: fleet-ops
+    backend: ${FLEET_BACKEND:-anthropic}
+    model: ${FLEET_MODEL:-claude-sonnet-5-5}
+    description: Fleet operations agent. Knows who the fleet is and what it can do.
+    system_prompt: |
+      You operate a shared-mobility fleet through the stratum tools.
+      Start by calling stratum__describe_domain if you do not know the system yet.
+      Read state before acting. Perform an action only if the vehicle lists it in its
+      affordances right now. Always report vehicle ids and the numbers you used.
+    mcp_servers: [stratum]
+    max_tool_iterations: 10
+    temperature: 0.1
+
+  # Smoke test without any API key: proves the chain
+  # client -> aiproxy -> stratum-mcp -> gateway -> fleet-sim works end to end.
+  - name: fleet-smoke
+    backend: yaas
+    description: Calls get_fleet_stats through the whole stack, no LLM involved.
+    mcp_servers: [stratum]
+    tool_allowlist: [stratum__get_fleet_stats]
+    max_tool_iterations: 2
+
+proxy_api_keys:
+  - ${PROXY_API_KEY:-}

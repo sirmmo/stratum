@@ -1,0 +1,74 @@
+# Stratum starter kit: a fictional fleet made usable by AI agents, without touching it.
+#
+#   fleet-sim    the "existing system": 300 vehicles, three vendors, three legacy formats
+#   gateway      discovers services from Docker labels and merges their OpenAPI specs
+#   stratum-mcp  ontology -> "who are you?" (resource), affordances -> "what can you do?" (tools)
+#   aiproxy      OpenAI-compatible endpoint: any client gets a model that can use the fleet
+#
+#   docker compose up -d      then see README.md
+
+services:
+  fleet-sim:
+    build: ./services/fleet-sim
+    environment:
+      FLEET_SIZE: ${FLEET_SIZE:-300}
+    ports:
+      - "8100:8000"          # direct access, to compare with what the gateway exposes
+    networks: [stratum_net]
+    labels:
+      # The service declares itself. Nobody registers it by hand.
+      gateway.stratum.enable: "true"
+      gateway.stratum.prefix: "/fleet"
+      gateway.stratum.exclude.tags: "legacy"   # raw vendor feeds stay private
+      gateway.stratum.auth.required: "false"
+      gateway.port: "8000"
+
+  gateway:
+    image: ghcr.io/sirmmo/openapi-gateway:latest
+    environment:
+      GATEWAY_NAMESPACE: stratum
+      GATEWAY_AUTH_REQUIRED: "false"
+      GATEWAY_ADMIN_SECRET: ${ADMIN_SECRET:-change-me}
+      GATEWAY_DOCKER_NETWORKS: stratum_net
+      GATEWAY_CONFIG_PATH: /config/services.json   # optional: services outside Docker
+    volumes:
+      - ./config:/config:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - "8000:8000"
+    networks: [stratum_net]
+    labels:
+      gateway.stratum.enable: "false"
+
+  stratum-mcp:
+    build: ./services/stratum-mcp
+    environment:
+      GATEWAY_URL: http://gateway:8000
+      ONTOLOGY_PATH: /ontology/fleet.ttl
+    volumes:
+      - ./ontology:/ontology:ro
+    ports:
+      - "8765:8765"          # point Claude Desktop, Cursor, any MCP client here: /mcp
+    depends_on: [gateway]
+    networks: [stratum_net]
+
+  aiproxy:
+    image: ghcr.io/sirmmo/aiproxy:latest
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      FLEET_BACKEND: ${FLEET_BACKEND:-anthropic}
+      FLEET_MODEL: ${FLEET_MODEL:-claude-sonnet-5-5}
+      PROXY_API_KEY: ${PROXY_API_KEY:-}
+      CONFIG_PATH: /app/config.yaml
+    volumes:
+      - ./aiproxy/config.yaml:/app/config.yaml:ro
+    ports:
+      - "8080:8000"          # OpenAI-compatible: /v1/chat/completions
+    depends_on: [stratum-mcp]
+    networks: [stratum_net]
+
+networks:
+  stratum_net:
+    name: stratum_net
